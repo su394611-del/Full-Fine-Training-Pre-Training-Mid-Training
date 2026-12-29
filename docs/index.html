@@ -32,6 +32,7 @@
 <meta property="og:site_name" content="Sudhanshu Shukla's AI Lab">
 <!-- ailab:head:start --><script defer src="/assets/vue-3.5.13.global.prod.js"></script><link rel="stylesheet" href="/assets/ailab-chrome.css?v=20261223-p16"><script src="/assets/ailab-chrome.js?v=20261223-p16" defer></script><script defer src="/assets/privacy.js?v=20261124-consent2"></script><link rel="alternate" type="application/rss+xml" title="Sudhanshu Shukla’s AI Lab" href="https://su394611-del.github.io/feed.xml"><!-- ailab:head:end -->
 <link rel="stylesheet" href="page-details.css">
+<link rel="stylesheet" href="/assets/diagrams/diagrams.css?v=20261230-1">
 </head>
 <body id="top">
 <a class="skip" href="#main">Skip to content</a>
@@ -86,7 +87,86 @@
    <div class="path-step"><span class="num">03</span><div><strong>Train the classification layers</strong><small>6 epochs, learning rate 1e-3</small></div></div><div class="path-connector" aria-hidden="true"></div>
    <div class="path-step"><span class="num">04</span><div><strong>Evaluate the baseline</strong><small>Accuracy and weighted F1 for comparison</small></div></div>
   </div><p class="lane-summary">Retains pretrained encoder weights while updating <code>pre_classifier</code> and <code>classifier</code>; demonstrates the tradeoff between adaptation and trainable parameter count.</p></article>
-</div><div class="inline-note"><strong>Architecture boundary:</strong> This is sequence classification using an existing pretrained encoder. The repository does not implement foundation-model pre-training or mid-training, despite those words appearing in its repository name.</div></div></section>
+</div>
+<!-- diagrams:start · from the project wiki, by su394611-del.github.io/tools/diagrams/build.py -->
+<div class="dia-set" v-pre>
+<h3 class="dia-heading">Interactive diagrams</h3>
+<p class="dia-lead">Zoom in, drag around, or select a box to see what it connects to. More in the <a href="https://github.com/su394611-del/Full-Fine-Training-Pre-Training-Mid-Training/wiki" target="_blank" rel="noopener noreferrer">project wiki</a>.</p>
+<div class="dia-tabs" role="tablist" aria-label="Diagrams" hidden><button type="button" role="tab" id="dia-tab-1" aria-controls="dia-panel-1">System</button><button type="button" role="tab" id="dia-tab-2" aria-controls="dia-panel-2">Function calls</button><button type="button" role="tab" id="dia-tab-3" aria-controls="dia-panel-3">Training sequence</button></div>
+<div class="dia-panel" id="dia-panel-1" role="tabpanel" aria-labelledby="dia-tab-1">
+<p class="dia-cap">Both experiments, from the 30 labeled tickets to the comparison.</p>
+<div class="dia" tabindex="0" role="region" aria-label="Diagram: System"><pre class="mermaid" data-label="System diagram" data-w="925" data-h="1116">
+flowchart TD
+    A[&quot;30 labeled support tickets&quot;] --&gt; B[&quot;Stratified split: 24 train / 6 validation&quot;]
+    B --&gt; C[&quot;Hugging Face DatasetDict&quot;]
+    C --&gt; D[&quot;DistilBERT tokenizer: max 128 tokens&quot;]
+    D --&gt; E[&quot;Dynamic padding: DataCollatorWithPadding&quot;]
+    E --&gt; F{&quot;Experiment&quot;}
+    F --&gt; G[&quot;Full fine-tune: encoder + head&quot;]
+    F --&gt; H[&quot;Frozen encoder: train head only&quot;]
+    G --&gt; I[&quot;Trainer: 4 epochs / 2e-5&quot;]
+    H --&gt; J[&quot;Trainer: 6 epochs / 1e-3&quot;]
+    I --&gt; K[&quot;Accuracy + weighted F1&quot;]
+    J --&gt; L[&quot;Accuracy + weighted F1&quot;]
+    I --&gt; M[&quot;Best checkpoint and tokenizer&quot;]
+    M --&gt; N[&quot;classify_query(): label + scores&quot;]
+    K --&gt; O[&quot;Educational comparison&quot;]
+    L --&gt; O
+</pre></div>
+</div>
+<div class="dia-panel" id="dia-panel-2" role="tabpanel" aria-labelledby="dia-tab-2">
+<p class="dia-cap">Which function feeds which, from raw data to classify_query().</p>
+<div class="dia" tabindex="0" role="region" aria-label="Diagram: Function calls"><pre class="mermaid" data-label="Function calls diagram" data-w="871" data-h="991">
+flowchart TD
+    A[&quot;RAW_DATA, LABEL_NAMES, SEED&quot;] --&gt; B[&quot;train_test_split(stratify=labels)&quot;]
+    B --&gt; C[&quot;Dataset.from_dict + DatasetDict&quot;]
+    C --&gt; D[&quot;tokenize_function(examples)&quot;]
+    D --&gt; E[&quot;data_collator&quot;]
+    F[&quot;create_training_arguments(**kwargs)&quot;] --&gt; G[&quot;TrainingArguments&quot;]
+    G --&gt; H[&quot;create_trainer(**kwargs)&quot;]
+    E --&gt; H
+    H --&gt; I[&quot;Trainer.train()&quot;]
+    I --&gt; J[&quot;Trainer.evaluate()&quot;]
+    J --&gt; K[&quot;compute_metrics(eval_pred)&quot;]
+    I --&gt; L[&quot;Trainer.predict(validation)&quot;]
+    I --&gt; M[&quot;Trainer.save_model(best_model)&quot;]
+    M --&gt; N[&quot;classify_query(query)&quot;]
+    N --&gt; O[&quot;torch.softmax(logits)&quot;]
+</pre></div>
+</div>
+<div class="dia-panel" id="dia-panel-3" role="tabpanel" aria-labelledby="dia-tab-3">
+<p class="dia-cap">The full fine-tuning run, step by step.</p>
+<div class="dia" tabindex="0" role="region" aria-label="Diagram: Training sequence"><pre class="mermaid" data-label="Training sequence diagram" data-w="1728" data-h="976">
+sequenceDiagram
+    autonumber
+    participant User as Python/Jupyter
+    participant Hub as Hugging Face Hub
+    participant DS as Dataset + Collator
+    participant Model as DistilBERT Classifier
+    participant Trainer as Trainer
+    participant Disk as Local Files
+    User-&gt;&gt;DS: Build 30 records and stratified split
+    User-&gt;&gt;Hub: Load tokenizer and pretrained weights
+    Hub--&gt;&gt;User: Tokenizer and weights
+    User-&gt;&gt;DS: Tokenize and configure dynamic padding
+    User-&gt;&gt;Model: Initialize four-label classifier
+    User-&gt;&gt;Trainer: TrainingArguments + datasets + model
+    loop For 4 epochs
+      Trainer-&gt;&gt;DS: Read padded batches
+      DS--&gt;&gt;Trainer: input_ids, attention_mask, labels
+      Trainer-&gt;&gt;Model: Forward / loss / backward / optimizer step
+      Trainer-&gt;&gt;Model: Evaluate on 6 validation samples
+      Model--&gt;&gt;Trainer: logits / metrics
+      Trainer-&gt;&gt;Disk: Save eligible epoch checkpoint
+    end
+    Trainer-&gt;&gt;Disk: Save best_model and tokenizer
+    User-&gt;&gt;Trainer: predict(validation), evaluate()
+    Trainer--&gt;&gt;User: accuracy, weighted F1, report and matrix
+</pre></div>
+</div>
+</div>
+<!-- diagrams:end -->
+<div class="inline-note"><strong>Architecture boundary:</strong> This is sequence classification using an existing pretrained encoder. The repository does not implement foundation-model pre-training or mid-training, despite those words appearing in its repository name.</div></div></section>
 <section id="comparison" class="section"><div class="container"><div class="section-head"><p class="kicker">TRAINING STRATEGY &amp; METRICS</p><h2 class="section-title">A transparent comparison of fine-tuning approaches.</h2><p class="section-sub">Configurations below come from the checked-in Python source. Metrics are calculated at runtime; no benchmark result is asserted without a verified run.</p></div>
 <div class="mode-grid"><article class="mode"><span class="mode-tag">STRATEGY A · FULL</span><h3>Full DistilBERT fine-tuning</h3><p>Fine-tune the pretrained encoder together with the classification head. The workflow tracks validation F1, selects the best checkpoint, and produces inference scores for example support queries.</p><ul><li>Four training epochs; batch size eight</li><li>Learning rate <code>2e-5</code>; weight decay <code>0.01</code></li><li>Epoch-level evaluation and checkpoint selection</li><li>Accuracy, weighted F1, report and confusion matrix</li></ul></article>
 <article class="mode"><span class="mode-tag violet">STRATEGY B · FROZEN ENCODER</span><h3>Classification-head baseline</h3><p>Preserve the DistilBERT representation layers and optimize only the classification components. The same data split supports a focused comparison of downstream task adaptation.</p><ul><li>Six training epochs; batch size eight</li><li>Learning rate <code>1e-3</code></li><li>Encoder parameters frozen; head parameters trainable</li><li>Accuracy and weighted F1 evaluation</li></ul></article></div>
@@ -133,5 +213,7 @@ py -3.12 -m venv .venv
 <script src="page-behavior.js"></script>
 <script src="contact-frame.js"></script>
 
+<script defer src="/assets/diagrams/view.js?v=20261230-1"></script>
+<script defer src="/assets/diagrams/diagrams.js?v=20261230-1"></script>
 </body>
 </html>
